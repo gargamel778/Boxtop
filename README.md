@@ -23,7 +23,7 @@ btop's `.theme` files can color the charts.
 | **Memory** (⌘2) | Used memory with a storage-bar breakdown (app, wired, compressed, cached, free), pressure, history and swap. |
 | **Disks** (⌘6) | One card per Finder-visible volume, with capacity and live read/write rates. |
 | **Network** (⌘3) | Download and upload speed, peak and total, and a mirrored history chart. The interface menu uses friendly names (Wi-Fi, Ethernet). Speeds can be shown in bytes or bits. |
-| **Processes** (⌘4) | Native table with app icons: % CPU, memory, CPU time, threads, PID, user, command. Click a header to sort; right-click the header to show, hide or reorder columns. Also: tree view, an All / My / Applications / System filter, a context menu, and Activity Monitor-style Quit / Force Quit. |
+| **Processes** (⌘4) | Native table with app icons: % CPU, memory, CPU time, threads, PID, user, command. Click a header to sort; right-click the header to show, hide or reorder columns. A search field at the top filters by name, command, user or PID, and typing a letter in the table selects the next process starting with it. Also: tree view, an All / My / Applications / System filter, a context menu, and Activity Monitor-style Quit / Force Quit. |
 | **GPU** (⌘5) | Utilization ring and history, clock, power, memory, and fan and temperature where available. Apple Silicon uses IOReport like btop; Intel and AMD GPUs use IOAccelerator statistics. |
 
 ### Panes and layout
@@ -199,7 +199,7 @@ scripts/deploy-remote.sh user@host
 | ⌘1 – ⌘6 | Show or hide CPU / Memory / Network / Processes / GPU / Disks |
 | ⌥⌘1 – ⌥⌘6, ⌥⌘0 | Maximize a pane, restore the layout |
 | ⌃⌘S | Show or hide the sidebar |
-| ⌘F | Search processes |
+| ⌘F | Search processes (the Processes pane's search field) |
 | ⌘I | Show or hide process details |
 | ⌫ or ⌘⌫ | Quit the selected process (asks Quit / Force Quit / Cancel) |
 | ⌥⌘⌫ | Force quit the selected process |
@@ -208,7 +208,7 @@ scripts/deploy-remote.sh user@host
 | ⌘P | Pause or resume updates |
 | ⌥⌘= / ⌥⌘− | Bigger / smaller text |
 
-In the process table, the arrow keys move the selection, and Return or a double-click opens the details.
+In the process table, the arrow keys move the selection, and Return or a double-click opens the details. Type a letter to select the next process whose name starts with it; press it again for the one after. Typing quickly matches more of the name (“saf” for Safari). In the search field, ↓ or Return moves to the table, and Esc clears the search.
 
 Quit asks before sending anything. Other terminating signals from the Send Signal menu ask too (you can turn that off in Settings → Processes). Just before sending, Boxtop checks the pid and process start time again, so a recycled pid never receives a signal meant for a process that has exited.
 

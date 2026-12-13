@@ -12,6 +12,8 @@ struct ProcessOutline: NSViewRepresentable {
     let descending: Bool
     let selection: Int32?
     let fontSize: Double
+    /// Incremented to move keyboard focus to the table (↓, Return or Esc in the search field).
+    var focusRequest = 0
 
     func makeCoordinator() -> Coordinator { Coordinator(app: app) }
 
@@ -52,6 +54,7 @@ struct ProcessOutline: NSViewRepresentable {
         outline.doubleAction = #selector(Coordinator.doubleClicked(_:))
         outline.onDelete = { [weak coordinator] in coordinator?.app?.requestQuit() }
         outline.onOpen = { [weak coordinator] pid in coordinator?.app?.showDetails(for: pid) }
+        outline.onType = { [weak coordinator] text, time in coordinator?.typeSelect(text, at: time) }
         outline.menu = coordinator.rowMenu
         outline.headerView?.menu = coordinator.headerMenu(for: outline)
         coordinator.outline = outline
@@ -75,6 +78,7 @@ struct ProcessOutline: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.update(items: items, tree: tree, sortKey: sortKey, descending: descending,
                                    selection: selection, fontSize: fontSize)
+        context.coordinator.handleFocusRequest(focusRequest)
     }
 
     // MARK: Coordinator
@@ -353,6 +357,40 @@ struct ProcessOutline: NSViewRepresentable {
             app?.showDetails(for: node.pid)
         }
 
+        // MARK: Keyboard
+
+        private var typeSelector = TypeSelect()
+        private var focusRequest = 0
+
+        /// Typing a letter selects the next process whose name starts with it (see `TypeSelect`).
+        func typeSelect(_ text: String, at time: TimeInterval) {
+            guard let outline else { return }
+            let rows = (0..<outline.numberOfRows).map { row in
+                (outline.item(atRow: row) as? Node).map { (pid: $0.pid, name: $0.item.name) } ?? (pid: -1, name: "")
+            }
+            let selected = outline.selectedRow >= 0 ? outline.selectedRow : nil
+            guard let row = typeSelector.select(text, at: time, in: rows, selected: selected) else { return }
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            outline.scrollRowToVisible(row)
+        }
+
+        func handleFocusRequest(_ request: Int) {
+            guard request != focusRequest else { return }
+            focusRequest = request
+            // After this SwiftUI update: taking focus from the search field updates its focus state.
+            Task { @MainActor [weak self] in self?.focusTable() }
+        }
+
+        /// Gives the table keyboard focus and, if nothing is selected, selects the first row.
+        private func focusTable() {
+            guard let outline, let window = outline.window else { return }
+            window.makeFirstResponder(outline)
+            if outline.selectedRow < 0, outline.numberOfRows > 0 {
+                outline.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+                outline.scrollRowToVisible(0)
+            }
+        }
+
         // MARK: Menus
 
         /// Right-click on the header: show or hide columns.
@@ -439,10 +477,13 @@ final class ProcessScrollView: NSScrollView {
     }
 }
 
-/// Outline view that turns ⌫ into Quit and Return into Show Details.
+/// Outline view that turns ⌫ into Quit and Return into Show Details, and passes typed
+/// characters to type-to-select.
 final class ProcessOutlineView: NSOutlineView {
     var onDelete: (() -> Void)?
     var onOpen: ((Int32) -> Void)?
+    /// The characters of a plain key press, with the event's time.
+    var onType: ((String, TimeInterval) -> Void)?
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
@@ -451,8 +492,22 @@ final class ProcessOutlineView: NSOutlineView {
         case 36, 76: // return, enter
             if let node = item(atRow: selectedRow) as? ProcessOutline.Coordinator.Node { onOpen?(node.pid) }
         default:
-            super.keyDown(with: event)
+            if let text = Self.typedText(event) {
+                onType?(text, event.timestamp)
+            } else {
+                super.keyDown(with: event)
+            }
         }
+    }
+
+    /// Text from a key press without ⌘ or ⌃ (Shift and Option are fine), or nil for shortcuts,
+    /// arrows, function keys, Tab, Esc and other control characters.
+    private static func typedText(_ event: NSEvent) -> String? {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control]),
+              let text = event.characters, !text.isEmpty,
+              text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) })
+        else { return nil }
+        return text
     }
 }
 

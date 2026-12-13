@@ -4,6 +4,9 @@ import SwiftUI
 struct ProcessesPane: View {
     @Environment(AppState.self) private var app
     @Environment(\.baseFontSize) private var fontSize
+    @FocusState private var searchFocused: Bool
+    /// Incremented to move keyboard focus from the search field to the table.
+    @State private var tableFocusRequest = 0
 
     var body: some View {
         let items = app.processItems()
@@ -35,12 +38,62 @@ struct ProcessesPane: View {
                                                        set: { app.preferences.processPerCore = $0 }))
             }
         } content: {
-            ProcessOutline(app: app, items: items, tree: app.preferences.processTree,
-                           sortKey: app.preferences.processSort, descending: app.preferences.processDescending,
-                           selection: app.selectedPID, fontSize: fontSize)
-                .padding(.horizontal, -6)
-                .padding(.bottom, -8)
+            VStack(spacing: 6) {
+                search
+                ProcessOutline(app: app, items: items, tree: app.preferences.processTree,
+                               sortKey: app.preferences.processSort, descending: app.preferences.processDescending,
+                               selection: app.selectedPID, fontSize: fontSize, focusRequest: tableFocusRequest)
+                    .padding(.horizontal, -6)
+                    .padding(.bottom, -8)
+                    .overlay {
+                        if items.isEmpty, !app.filterText.isEmpty {
+                            Text("No matching processes").foregroundStyle(Color.secondaryText)
+                        }
+                    }
+            }
         }
+        .onChange(of: app.focusSearch, initial: true) { _, focus in
+            guard focus else { return }
+            app.focusSearch = false
+            // ⌘F may have just shown this pane: focus the field once it is in the window.
+            Task { @MainActor in searchFocused = true }
+        }
+    }
+
+    /// Filters the table (the same filter as the sidebar's search field). ↓ or Return moves on
+    /// to the table; Esc clears the search and moves on to the table.
+    private var search: some View {
+        @Bindable var app = app
+        return HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Color.secondaryText)
+            TextField("Search processes", text: $app.filterText)
+                .textFieldStyle(.plain)
+                .focused($searchFocused)
+                .onSubmit { tableFocusRequest += 1 }
+                .onKeyPress(.downArrow) {
+                    tableFocusRequest += 1
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    app.filterText = ""
+                    tableFocusRequest += 1
+                    return .handled
+                }
+            if !app.filterText.isEmpty {
+                Button { app.filterText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.tertiaryText)
+                }
+                .buttonStyle(.plain)
+                .help("Clear search")
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: fontSize + 14)
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .strokeBorder(searchFocused ? Color.accentClay.opacity(0.7) : Color.paneBorder, lineWidth: 1))
+        .help("Search by name, command, user or PID (⌘F)")
     }
 }
 

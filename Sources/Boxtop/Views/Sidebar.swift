@@ -45,12 +45,6 @@ struct Sidebar: View {
         .font(.system(size: fontSize))
         .frame(width: 240)
         .background(Color.sidebarBackground)
-        .onChange(of: app.focusSearch) { _, focus in
-            if focus {
-                searchFocused = true
-                app.focusSearch = false
-            }
-        }
     }
 
     private var search: some View {

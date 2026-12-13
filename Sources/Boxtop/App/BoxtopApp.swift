@@ -134,11 +134,8 @@ struct BoxtopCommands: Commands {
         }
 
         CommandMenu("Process") {
-            Button("Search Processes") {
-                app.preferences.sidebarVisible = true
-                app.focusSearch = true
-            }
-            .keyboardShortcut("f")
+            Button("Search Processes") { app.searchProcesses() }
+                .keyboardShortcut("f")
             Button(app.showDetail ? "Hide Details" : "Show Details") { app.showDetail.toggle() }
                 .keyboardShortcut("i")
                 .disabled(app.selectedPID == nil)

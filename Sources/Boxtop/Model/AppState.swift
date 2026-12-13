@@ -163,6 +163,7 @@ final class AppState {
     var pendingSignal: PendingSignal?
     var pendingQuit: QuitRequest?
     var signalError: String?
+    /// Set to ask the processes pane to focus its search field; the pane resets it.
     var focusSearch = false
     var isPaused = false {
         didSet {
@@ -248,6 +249,14 @@ final class AppState {
     func showDetails(for pid: Int32) {
         selectedPID = pid
         showDetail = true
+    }
+
+    /// ⌘F: brings the processes pane into view (showing it, or restoring the layout if another
+    /// pane is maximized) and focuses its search field.
+    func searchProcesses() {
+        layout.setVisible(.proc, true)
+        if let maximized = layout.maximized, maximized != .proc { layout.maximized = nil }
+        focusSearch = true
     }
 
     // MARK: Process table
