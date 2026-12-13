@@ -58,7 +58,17 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 echo "==> Signing (ad-hoc)"
-codesign --force --deep --sign - "$APP"
+# In a folder synced by iCloud Drive (a checkout in ~/Documents, say), the file provider puts
+# Finder info back on the bundle as soon as it is cleared, and codesign refuses to sign a bundle
+# with it. Sign a clean copy outside the project and move that into place.
+TMP=${TMPDIR:-/tmp}
+STAGE=$(mktemp -d "${TMP%/}/boxtop-build.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+ditto "$APP" "$STAGE/Boxtop.app"
+xattr -cr "$STAGE/Boxtop.app"
+codesign --force --deep --sign - "$STAGE/Boxtop.app"
+rm -rf "$APP"
+ditto "$STAGE/Boxtop.app" "$APP"
 
 echo "==> Done"
 lipo -info "$APP/Contents/MacOS/Boxtop"

@@ -135,6 +135,8 @@ To package a release (universal build, zip and SHA-256 checksum in `dist/`):
 VERSION=1.0.0 scripts/package-release.sh
 ```
 
+That zip is ad-hoc signed, like the GitHub releases. With a Developer ID certificate, the same script also notarizes it (see below).
+
 ### Signing with your own certificate
 
 The ad-hoc signature is all your own Mac needs. To give the app an identity instead, for example to run it on other Macs, re-sign it with a certificate from your Apple account after building. These commands list the signing identities in your keychain and show the exact name to pass to `codesign`:
@@ -149,15 +151,12 @@ security find-identity -v -p codesigning
   codesign --force --deep --sign "Apple Development: you@example.com (TEAMID)" build/Boxtop.app
   ```
 
-- **Developer ID Application** needs a paid Apple Developer Program membership. Sign with the hardened runtime and a timestamp, have Apple notarize the app, and staple the result. That copy opens on any Mac without warnings:
+- **Developer ID Application** needs a paid Apple Developer Program membership. `package-release.sh` signs with it using the hardened runtime and a timestamp, has Apple notarize the app, staples the result and zips it into `dist/`. That copy opens on any Mac without warnings:
 
   ```bash
-  codesign --force --deep --options runtime --timestamp --sign "Developer ID Application: Your Name (TEAMID)" build/Boxtop.app
-  ditto -c -k --keepParent build/Boxtop.app build/Boxtop-notarize.zip
   # once: store your Apple ID and an app-specific password (from account.apple.com) in the keychain
   xcrun notarytool store-credentials boxtop-notary --apple-id you@example.com --team-id TEAMID
-  xcrun notarytool submit build/Boxtop-notarize.zip --keychain-profile boxtop-notary --wait
-  xcrun stapler staple build/Boxtop.app
+  VERSION=1.0.0 SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=boxtop-notary scripts/package-release.sh
   ```
 
 Either certificate writes its Apple account's name and team ID into the app's signature, where anyone with a copy can read it (`codesign -dv`).
