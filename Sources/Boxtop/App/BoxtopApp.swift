@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate()
         AppState.shared.startDockTile()
+        MenuShortcuts.keepCurrent()
     }
 
     @MainActor
@@ -167,5 +168,34 @@ struct BoxtopCommands: Commands {
 
     private func binding<T>(_ keyPath: ReferenceWritableKeyPath<Preferences, T>) -> Binding<T> {
         Binding(get: { app.preferences[keyPath: keyPath] }, set: { app.preferences[keyPath: keyPath] = $0 })
+    }
+}
+
+/// SwiftUI updates the main menu's items (titles, checkmarks, which ones are enabled) only when a
+/// menu is about to open, and AppKit matches shortcuts against the items as they were then. So ⌘I
+/// stayed disabled after a process was selected, and ⌥⌘0 after a pane was maximized, unless that
+/// menu had been opened in between. Asking the menus for the same update just before AppKit looks
+/// up a ⌘ shortcut keeps every shortcut in step with the app.
+@MainActor
+enum MenuShortcuts {
+    private static var monitor: Any?
+
+    static func keepCurrent() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.modifierFlags.contains(.command) {
+                MainActor.assumeIsolated { refresh() }
+            }
+            return event
+        }
+    }
+
+    /// Top-level menus only: each one updates its submenus too (Maximize Pane, Send Signal), and
+    /// this leaves out the system's Services menu.
+    private static func refresh() {
+        for item in NSApp.mainMenu?.items ?? [] {
+            guard let menu = item.submenu else { continue }
+            menu.delegate?.menuNeedsUpdate?(menu)
+        }
     }
 }
