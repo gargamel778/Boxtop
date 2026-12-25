@@ -1,15 +1,21 @@
 import AppKit
 import SwiftUI
 
+enum SettingsTab: Hashable {
+    case general, appearance, panes, processes, menuBar
+}
+
 struct SettingsView: View {
     @Environment(AppState.self) private var app
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettings() }
-            Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
-            Tab("Panes", systemImage: "rectangle.3.group") { PaneSettings() }
-            Tab("Processes", systemImage: "list.bullet.rectangle") { ProcessSettings() }
+        @Bindable var app = app
+        TabView(selection: $app.settingsTab) {
+            Tab("General", systemImage: "gearshape", value: .general) { GeneralSettings() }
+            Tab("Appearance", systemImage: "paintpalette", value: .appearance) { AppearanceSettings() }
+            Tab("Panes", systemImage: "rectangle.3.group", value: .panes) { PaneSettings() }
+            Tab("Processes", systemImage: "list.bullet.rectangle", value: .processes) { ProcessSettings() }
+            Tab("Menu Bar", systemImage: "menubar.rectangle", value: .menuBar) { MenuBarSettings() }
         }
         .frame(width: 560, height: 580)
         .preferredColorScheme(app.preferences.appearance.colorScheme)
@@ -46,14 +52,99 @@ private struct GeneralSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Section("Menu Bar") {
-                Toggle("Show CPU graph in the menu bar", isOn: $prefs.showMenuBarExtra)
-                Text("With the menu bar item on, closing the window keeps Boxtop running.")
-                    .font(.caption)
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// One row per widget: whether it's in the menu bar, and which of its glyph, graph and value it draws.
+private struct MenuBarSettings: View {
+    @Environment(AppState.self) private var app
+
+    private static let parts: [(title: String, part: MenuBarParts)] = [("Glyph", .glyph), ("Graph", .graph), ("Value", .value)]
+
+    var body: some View {
+        let prefs = app.preferences
+        Form {
+            Section("Menu bar widgets") {
+                Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 9) {
+                    GridRow {
+                        Text("Show")
+                        ForEach(Self.parts, id: \.title) { Text($0.title).gridColumnAlignment(.center) }
+                    }
+                    .font(.callout)
                     .foregroundStyle(.secondary)
+                    ForEach(MenuBarWidget.allCases) { widget in
+                        let shown = prefs.menuBarWidgets.contains(widget)
+                        let parts = prefs.parts(for: widget)
+                        GridRow {
+                            Toggle(isOn: Binding(get: { shown }, set: { prefs.setMenuBar(widget, shown: $0) })) {
+                                Label {
+                                    HStack(spacing: 5) {
+                                        Text(widget.title)
+                                        if shown, app.hiddenMenuBarWidgets.contains(widget) {
+                                            Image(systemName: "eye.slash")
+                                                .foregroundStyle(.secondary)
+                                                .help("On, but not shown in the menu bar.")
+                                        }
+                                    }
+                                } icon: {
+                                    Image(systemName: widget.symbol)
+                                }
+                            }
+                            // A widget that's on can always be turned off, even where it has nothing to show.
+                            .disabled(!shown && unavailableReason(widget) != nil)
+                            .help(unavailableReason(widget) ?? "")
+                            ForEach(Self.parts, id: \.title) { item in
+                                Toggle(item.title, isOn: Binding(get: { parts.contains(item.part) },
+                                                                 set: { prefs.setMenuBar(widget, part: item.part, on: $0) }))
+                                    .labelsHidden()
+                                    // The last part stays on, so a widget never goes blank.
+                                    .disabled(!shown || parts == item.part)
+                            }
+                        }
+                    }
+                }
+                .toggleStyle(.checkbox)
+            }
+            let hidden = MenuBarWidget.allCases.filter { prefs.menuBarWidgets.contains($0) && app.hiddenMenuBarWidgets.contains($0) }
+            if !hidden.isEmpty {
+                let one = hidden.count == 1
+                Section {
+                    Label {
+                        Text("\(ListFormatter.localizedString(byJoining: hidden.map(\.title))) \(one ? "is" : "are") on but not shown in the menu bar. A menu bar manager such as Ice or Bartender may be hiding \(one ? "it" : "them"): move \(one ? "it" : "them") to its visible section.")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                    }
+                }
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Values are percentages: CPU and GPU load, memory used, startup disk used and battery charge. Network shows download and upload speeds, Temperature the CPU temperature, and Power shows watts on a Mac without a battery.")
+                    Text("Graphs show the last 24 updates. Disk graphs read and write activity, Power the power the Mac draws, and Temperature 30–100 °C.")
+                    Text("Widgets go in right to left in list order, CPU rightmost. Hold ⌘ and drag a widget to move it. Click one for details. While any widget is in the menu bar, closing the window keeps Boxtop running.")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Why `widget` can't show anything on this Mac, if it can't.
+    private func unavailableReason(_ widget: MenuBarWidget) -> String? {
+        switch widget {
+        case .gpu:
+            return app.monitor.hasGPU ? nil : "This Mac reports no GPU."
+        case .power:
+            guard let sample = app.monitor.latest else { return nil }
+            return sample.battery == nil && sample.sensors.systemPower == nil
+                ? "This Mac reports neither a battery nor its power draw." : nil
+        case .temperature:
+            return app.monitor.hasTemperatures ? nil : "This Mac reports no temperatures."
+        case .cpu, .memory, .disk, .network:
+            return nil
+        }
     }
 }
 

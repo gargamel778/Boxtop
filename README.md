@@ -44,7 +44,11 @@ Other features:
 - **Chart colors:** the default palette, or any of btop's 41 bundled themes. Themes in `~/.config/btop/themes` and `~/Library/Application Support/Boxtop/themes` are picked up automatically.
 - **Chart styles:** smooth area (default), bars, or btop's braille-like dots.
 - **Screenshot mode** (Settings → General): hides your Mac's name, user name, network addresses, other volumes and third-party processes, so the window can be shared. The screenshots above use it.
-- **Menu bar extra** (optional): a CPU sparkline in the menu bar, with a popover listing the top processes.
+- **Menu bar widgets** (optional): CPU, GPU, memory, disk, network, power and temperature. Each can show a glyph, a small graph of the last 24 updates, and its value. Turn widgets and their parts on in Settings → Menu Bar.
+  - Values are percentages where there is one: CPU and GPU load, memory used, startup disk used, battery charge. Network shows download and upload speeds, Temperature the CPU temperature, and Power the watts drawn on a Mac without a battery. The Disk graph shows read/write activity, and the Power graph the Mac's power draw.
+  - Clicking a widget opens its details, with the top processes for CPU, memory, power and temperature. Hold ⌘ and drag a widget to move it, or drag it out of the menu bar to turn it off.
+  - Widgets go in right to left in list order, CPU rightmost. A menu bar manager such as Ice or Bartender may hide new menu bar items. Settings → Menu Bar lists widgets that are on but not shown, so you can move them to its visible section.
+  - With any widget on, closing the window keeps Boxtop running.
 - **Adjustable update interval** from 250 ms to 10 s. You can also pause updates and change the text size.
 - **Live Dock icon** (optional), like Activity Monitor's: CPU history, CPU per core, memory, network or GPU, drawn in btop style. Pick it in Settings → Appearance, or right-click the Dock icon → Dock Icon. You can also show the current value and choose theme colors or btop's default palette.
 

@@ -64,8 +64,10 @@ enum Diagnostics {
             "#\(fan.index) \(Int(fan.rpm)) rpm" + (fan.maxRPM.map { " (max \(Int($0)))" } ?? "")
         }
         print("fans: " + (fans.isEmpty ? "none" : fans.joined(separator: ", ")))
+        print("system power: " + (s.systemPower.map { String(format: "%.1f W", $0) } ?? "n/a"))
         print("SMC: " + (bt_smc_open() ? "available" : "unavailable"))
-        let keys = ["TC0P", "TC0D", "TC0E", "TC0F", "TC0c", "TC0C", "TC1c", "TC1C", "TCXC", "TG0P", "TG0D", "TGDD", "Tp09", "FNum", "F0Ac", "F0Mx"]
+        let keys = ["TC0P", "TC0D", "TC0E", "TC0F", "TC0c", "TC0C", "TC1c", "TC1C", "TCXC", "TG0P", "TG0D", "TGDD", "Tp09", "FNum", "F0Ac", "F0Mx",
+                    "PSTR"]
         print("SMC keys: " + keys.map { key in
             var value = 0.0
             return bt_smc_read(key, &value) ? "\(key)=\(String(format: "%.1f", value))" : "\(key)=–"
@@ -152,6 +154,70 @@ enum Diagnostics {
             let url = URL(fileURLWithPath: directory).appendingPathComponent("dock-\(name).png")
             try? rep.representation(using: .png, properties: [:])?.write(to: url)
             print(url.path)
+        }
+    }
+
+    /// `Boxtop --render-menu-bar-previews <dir>`: every widget with sample values, and the part
+    /// combinations of one widget, on a light and a dark menu bar at 2x.
+    static func renderMenuBarPreviews(to directory: String) {
+        let wave: [Double] = (0..<MenuBarReading.graphLength).map { (i: Int) -> Double in
+            let swing: Double = 0.3 * sin(Double(i) / 2.6)
+            let ripple: Double = Double(i % 4) * 0.05
+            return min(1, max(0.02, 0.4 + swing + ripple))
+        }
+        let calm = wave.map { $0 * 0.35 }
+        let widgets: [MenuBarReading] = [
+            MenuBarReading(glyph: MenuBarWidget.cpu.symbol, graph: .bars(wave), lines: ["42%"]),
+            MenuBarReading(glyph: MenuBarWidget.gpu.symbol, graph: .bars(calm), lines: ["7%"]),
+            MenuBarReading(glyph: MenuBarWidget.memory.symbol, graph: .bars(wave.map { 0.55 + $0 * 0.1 }), lines: ["63%"]),
+            MenuBarReading(glyph: MenuBarWidget.disk.symbol, graph: .bars(calm.reversed()), lines: ["48%"]),
+            MenuBarReading(glyph: MenuBarWidget.network.symbol, graph: .mirrored(wave, calm.reversed()),
+                           lines: ["↓ 1.2 MB/s", "↑ 84 KB/s"], widthTemplate: "↓ 888 MB/s"),
+            MenuBarReading(glyph: "battery.75percent", graph: .bars(calm), lines: ["82%"]),
+            MenuBarReading(glyph: MenuBarWidget.temperature.symbol, graph: .bars(wave.map { 0.45 + $0 * 0.25 }),
+                           lines: ["66 °C"], widthTemplate: "105 °C"),
+        ]
+        let cpu = widgets[0]
+        let combinations: [MenuBarReading] = [
+            MenuBarReading(glyph: cpu.glyph, lines: cpu.lines),
+            MenuBarReading(graph: cpu.graph, lines: cpu.lines),
+            MenuBarReading(glyph: cpu.glyph, graph: cpu.graph),
+            MenuBarReading(glyph: cpu.glyph),
+            MenuBarReading(graph: cpu.graph),
+            MenuBarReading(lines: cpu.lines),
+        ]
+        for (name, readings) in [("widgets", widgets), ("parts", combinations)] {
+            for (appearance, bar, ink) in [("light", NSColor(white: 0.92, alpha: 1), NSColor.black),
+                                           ("dark", NSColor(white: 0.16, alpha: 1), NSColor.white)] {
+                let images = readings.map(MenuBarImage.render)
+                let spacing: CGFloat = 16
+                let width = images.reduce(spacing) { $0 + $1.size.width + spacing }
+                let size = NSSize(width: ceil(width), height: 24)
+                guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { continue }
+                rep.size = size
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                bar.setFill()
+                NSRect(origin: .zero, size: size).fill()
+                var x = spacing
+                for image in images {
+                    // What the menu bar does with a template image: keep its shape, paint it in the bar's ink.
+                    let tinted = NSImage(size: image.size, flipped: false) { rect in
+                        image.draw(in: rect)
+                        ink.set()
+                        rect.fill(using: .sourceIn)
+                        return true
+                    }
+                    tinted.draw(in: NSRect(x: x, y: (size.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
+                    x += image.size.width + spacing
+                }
+                NSGraphicsContext.restoreGraphicsState()
+                let url = URL(fileURLWithPath: directory).appendingPathComponent("menubar-\(name)-\(appearance).png")
+                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                print(url.path)
+            }
         }
     }
 

@@ -13,6 +13,10 @@ enum Launcher {
             MainActor.assumeIsolated { Diagnostics.renderDockPreviews(to: args[i + 1]) }
             return
         }
+        if let i = args.firstIndex(of: "--render-menu-bar-previews"), i + 1 < args.count {
+            Diagnostics.renderMenuBarPreviews(to: args[i + 1])
+            return
+        }
         BoxtopApp.main()
     }
 }
@@ -35,15 +39,7 @@ struct BoxtopApp: App {
                 .environment(app)
         }
 
-        MenuBarExtra(isInserted: Binding(get: { app.preferences.showMenuBarExtra },
-                                         set: { app.preferences.showMenuBarExtra = $0 })) {
-            MenuBarPanel()
-                .environment(app)
-        } label: {
-            MenuBarLabel()
-                .environment(app)
-        }
-        .menuBarExtraStyle(.window)
+        // The menu bar widgets are AppKit status items: see MenuBarController.
     }
 }
 
@@ -59,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate()
         AppState.shared.startDockTile()
+        AppState.shared.startMenuBar()
         MenuShortcuts.keepCurrent()
     }
 
@@ -69,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !AppState.shared.preferences.showMenuBarExtra
+        AppState.shared.preferences.menuBarWidgets.isEmpty
     }
 }
 

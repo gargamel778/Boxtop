@@ -54,21 +54,10 @@ struct CPUPane: View {
                     .help("Fan speed")
             }
             if app.preferences.showBattery, let battery = sample?.battery {
-                Meta(symbol: batterySymbol(battery), text: Fmt.percent(battery.percent)
+                Meta(symbol: battery.symbol, text: Fmt.percent(battery.percent)
                      + (battery.minutesRemaining.map { " · " + Fmt.minutes($0) } ?? ""))
-                    .help(battery.isCharging ? "Charging" : (battery.isOnAC ? "On power adapter" : "On battery"))
+                    .help(battery.stateLabel)
             }
-        }
-    }
-
-    private func batterySymbol(_ battery: BatterySample) -> String {
-        if battery.isCharging { return "battery.100percent.bolt" }
-        switch battery.percent {
-        case 88...: return "battery.100percent"
-        case 63..<88: return "battery.75percent"
-        case 38..<63: return "battery.50percent"
-        case 13..<38: return "battery.25percent"
-        default: return "battery.0percent"
         }
     }
 

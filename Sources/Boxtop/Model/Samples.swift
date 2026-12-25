@@ -33,6 +33,8 @@ struct SensorSample: Sendable {
     var cpuCores: [Double] = []
     var gpu: Double?
     var fans: [FanReading] = []
+    /// Watts drawn by the whole Mac (SMC key PSTR), where the SMC reports it.
+    var systemPower: Double?
 }
 
 struct FanReading: Sendable, Hashable {

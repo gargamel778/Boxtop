@@ -3,6 +3,8 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @State private var windowVisible = true
 
     var body: some View {
@@ -36,6 +38,10 @@ struct ContentView: View {
             }
         }
         .background(WindowVisibilityReader(isVisible: $windowVisible))
+        .onAppear {
+            app.openWindowAction = openWindow
+            app.openSettingsAction = openSettings
+        }
         .frame(minWidth: 900, minHeight: 580)
         .background(Color.windowBackground)
         .ignoresSafeArea(.container, edges: .top)

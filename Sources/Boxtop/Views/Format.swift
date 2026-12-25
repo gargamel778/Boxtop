@@ -59,6 +59,19 @@ enum Fmt {
         return String(format: format, v) + " " + units[unit]
     }
 
+    /// Short rates for the menu bar, three digits at most: "512 KB/s", "8.4 MB/s", "45 Mbps".
+    static func compactRate(_ bytesPerSecond: Double, bits: Bool) -> String {
+        var value = (bytesPerSecond.isFinite ? max(0, bytesPerSecond) : 0) * (bits ? 8 : 1)
+        let units = bits ? ["bps", "Kbps", "Mbps", "Gbps", "Tbps"] : ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"]
+        var unit = 0
+        while value >= 999.5, unit < units.count - 1 {
+            value /= 1000
+            unit += 1
+        }
+        let number = unit > 0 && value < 9.95 ? String(format: "%.1f", value) : String(format: "%.0f", value)
+        return number + " " + units[unit]
+    }
+
     static func percent(_ value: Double) -> String {
         if value >= 99.95 || value == 0 { return String(format: "%.0f%%", value) }
         if value < 10 { return String(format: "%.1f%%", value) }

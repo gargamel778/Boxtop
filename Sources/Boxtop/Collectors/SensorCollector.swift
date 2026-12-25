@@ -81,6 +81,8 @@ final class SensorCollector {
                 sample.fans.append(FanReading(index: i, rpm: rpm, maxRPM: fanMax[i]))
             }
         }
+        // System Total Power. A Mac never draws nothing, so 0 means the key isn't really there.
+        sample.systemPower = smcAvailable ? Self.smc("PSTR")?.sane(0.1...2000) : nil
         return sample
     }
 

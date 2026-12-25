@@ -110,15 +110,17 @@ final class IconCache {
         return thumbnail
     }
 
-    private static func thumbnail(_ icon: NSImage) -> NSImage {
+    static func thumbnail(_ icon: NSImage) -> NSImage {
         let size = NSSize(width: 16, height: 16)
         let image = NSImage(size: size)
         for pixels in [16, 32] {
             guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
                                              samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                             bytesPerRow: 0, bitsPerPixel: 0),
-                  let context = NSGraphicsContext(bitmapImageRep: rep) else { return icon }
+                                             bytesPerRow: 0, bitsPerPixel: 0) else { return icon }
+            // Before making the context, which takes its scale from the size: set afterwards, the
+            // icon filled only a quarter of the 32 px bitmap.
             rep.size = size
+            guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return icon }
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = context
             context.imageInterpolation = .high
@@ -165,6 +167,10 @@ final class AppState {
     var signalError: String?
     /// Set to ask the processes pane to focus its search field; the pane resets it.
     var focusSearch = false
+    /// The Settings tab on show; a menu bar widget's Settings… button picks Menu Bar.
+    var settingsTab = SettingsTab.general
+    /// Menu bar widgets that are on but not drawn, for example hidden by a menu bar manager.
+    var hiddenMenuBarWidgets: Set<MenuBarWidget> = []
     var isPaused = false {
         didSet {
             let paused = isPaused
@@ -206,10 +212,41 @@ final class AppState {
     }
 
     @ObservationIgnored private var dockTile: DockTileController?
+    @ObservationIgnored private var menuBar: MenuBarController?
+    /// SwiftUI's window actions, kept by the main window for AppKit code: the menu bar panel lives
+    /// in a popover, outside any SwiftUI scene.
+    @ObservationIgnored var openWindowAction: OpenWindowAction?
+    @ObservationIgnored var openSettingsAction: OpenSettingsAction?
 
     /// Called once AppKit has finished launching (the Dock tile needs a running NSApp).
     func startDockTile() {
         if dockTile == nil { dockTile = DockTileController(state: self) }
+    }
+
+    /// Called once AppKit has finished launching: puts the chosen widgets in the menu bar.
+    func startMenuBar() {
+        if menuBar == nil { menuBar = MenuBarController(state: self) }
+    }
+
+    /// Brings the main window forward, reopening it if it was closed.
+    func showMainWindow() {
+        if let openWindowAction {
+            openWindowAction(id: "main")
+        } else {
+            NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate()
+    }
+
+    func showSettings(_ tab: SettingsTab) {
+        settingsTab = tab
+        if let openSettingsAction {
+            openSettingsAction()
+        } else if let appMenu = NSApp.mainMenu?.items.first?.submenu,
+                  let index = appMenu.items.firstIndex(where: { $0.keyEquivalent == "," }) {
+            appMenu.performActionForItem(at: index)
+        }
+        NSApp.activate()
     }
 
     func reloadThemes() { themes = ThemeStore.loadAll() }

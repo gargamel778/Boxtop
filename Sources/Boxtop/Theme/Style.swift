@@ -40,6 +40,15 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
         case .dark: .dark
         }
     }
+
+    /// For AppKit windows and popovers; nil follows the system.
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
 }
 
 /// Colors for charts and metrics. The default palette is muted to sit on the neutral panes;
@@ -119,5 +128,25 @@ extension PaneKind {
         case .gpu: "cube.transparent"
         case .disks: "internaldrive"
         }
+    }
+}
+
+extension BatterySample {
+    /// A battery filled to the nearest quarter, with a bolt while charging.
+    var symbol: String {
+        if isCharging { return "battery.100percent.bolt" }
+        switch percent {
+        case 88...: return "battery.100percent"
+        case 63..<88: return "battery.75percent"
+        case 38..<63: return "battery.50percent"
+        case 13..<38: return "battery.25percent"
+        default: return "battery.0percent"
+        }
+    }
+
+    var stateLabel: String {
+        if isCharging { return "Charging" }
+        if isCharged { return "Fully charged" }
+        return isOnAC ? "On power adapter" : "On battery"
     }
 }

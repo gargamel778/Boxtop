@@ -40,6 +40,10 @@ final class SystemMonitor {
     private(set) var memCached = History()
     private(set) var memFree = History()
     private(set) var swapUsed = History()
+    /// Watts drawn by the Mac; empty where the SMC doesn't report it.
+    private(set) var systemPower = History()
+    /// Battery charge in percent; empty without a battery.
+    private(set) var batteryLevel = History()
     private(set) var net: [String: NetHistory] = [:]
     private(set) var gpuUtilization: [String: History] = [:]
     private(set) var diskActivity: [String: History] = [:]
@@ -82,7 +86,8 @@ final class SystemMonitor {
 
     func resetNetworkTotals() { sampler.resetNetworkTotals() }
 
-    private func apply(_ incoming: SystemSample) {
+    /// Internal so that tests can feed samples.
+    func apply(_ incoming: SystemSample) {
         let sample = redactsPersonalDetails ? Redactor.redact(incoming) : incoming
         latest = sample
         sampleCount += 1
@@ -101,6 +106,8 @@ final class SystemMonitor {
         memCached.append(Double(mem.cached) * 100 / total)
         memFree.append(Double(mem.free) * 100 / total)
         swapUsed.append(mem.swapTotal > 0 ? Double(mem.swapUsed) * 100 / Double(mem.swapTotal) : 0)
+        if let watts = sample.sensors.systemPower { systemPower.append(watts) }
+        if let battery = sample.battery { batteryLevel.append(battery.percent) }
 
         var newNet: [String: NetHistory] = [:]
         for iface in sample.network {
