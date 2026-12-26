@@ -8,6 +8,7 @@ A native macOS system monitor in SwiftUI, derived from [btop++](https://github.c
 
 Boxtop is a regular Mac app: a sidebar, flat rounded panes you can rearrange and resize,
 charts and gauges, a native process table, light and dark mode, menus, and a Settings window.
+It can also put live graphs and readings in the [Mac's menu bar](#menu-bar-widgets).
 Under the hood, the macOS data collection is a port of btop's `src/osx` collectors, and
 btop's `.theme` files can color the charts.
 
@@ -44,17 +45,61 @@ Other features:
 - **Chart colors:** the default palette, or any of btop's 41 bundled themes. Themes in `~/.config/btop/themes` and `~/Library/Application Support/Boxtop/themes` are picked up automatically.
 - **Chart styles:** smooth area (default), bars, or btop's braille-like dots.
 - **Screenshot mode** (Settings → General): hides your Mac's name, user name, network addresses, other volumes and third-party processes, so the window can be shared. The screenshots above use it.
-- **Menu bar widgets** (optional): CPU, GPU, memory, disk, network, power and temperature. Each can show a glyph, a small graph of the last 24 updates, and its value. Turn widgets and their parts on in Settings → Menu Bar.
-  - Values are percentages where there is one: CPU and GPU load, memory used, startup disk used, battery charge. Network shows download and upload speeds, Temperature the CPU temperature, and Power the watts drawn on a Mac without a battery. The Disk graph shows read/write activity, and the Power graph the Mac's power draw.
-  - Clicking a widget opens its details, with the top processes for CPU, memory, power and temperature. Hold ⌘ and drag a widget to move it, or drag it out of the menu bar to turn it off.
-  - Widgets go in right to left in list order, CPU rightmost. A menu bar manager such as Ice keeps new icons in its hidden section. Hold ⌘ and drag the first widget out of there, and Boxtop puts the others beside it while there's room, those higher in the list first. When other icons need the room, it takes them back, and tries again after 10 minutes or when you change a widget. Widgets you moved yourself stay where they are. Settings → Menu Bar shows which widgets aren't in view, and why. This is tested with Ice on macOS 26.
-  - With any widget on, closing the window keeps Boxtop running.
+- **[Menu bar widgets](#menu-bar-widgets)** (optional): CPU, GPU, memory, disk, network, power and temperature at a glance, even with the window closed.
 - **Adjustable update interval** from 250 ms to 10 s. You can also pause updates and change the text size.
 - **Live Dock icon** (optional), like Activity Monitor's: CPU history, CPU per core, memory, network or GPU, drawn in btop style. Pick it in Settings → Appearance, or right-click the Dock icon → Dock Icon. You can also show the current value and choose theme colors or btop's default palette.
 
 ![Dock icon modes](docs/dock-icon-modes.png)
 
-The window stops drawing whenever it is completely hidden (covered, minimized, or on another Space). Sampling, graph history and the Dock icon keep updating.
+The window stops drawing whenever it is completely hidden (covered, minimized, or on another Space). Sampling, graph history, the Dock icon and the menu bar widgets keep updating.
+
+## Menu bar widgets
+
+Boxtop can put live widgets in the Mac's menu bar, each with a glyph, a small graph and a value: CPU, GPU, memory, disk, network, power and temperature. These are all seven, in a dark and a light menu bar:
+
+![The seven menu bar widgets, in a dark and a light menu bar](docs/menu-bar-widgets.png)
+
+The widgets are newer than release 1.0.2, which only has a CPU graph in the menu bar. If the [Releases page](https://github.com/gargamel778/Boxtop/releases) has nothing newer yet, [build Boxtop from source](#build) to get them.
+
+At first all widgets are off, except CPU if you had that graph on. Turn on the ones you want in Boxtop's Settings (⌘,) → Menu Bar. If one doesn't appear in the menu bar, the same page usually says why. See also [Where the widgets go](#where-the-widgets-go).
+
+Each widget can show three parts. You choose which, and at least one stays on:
+
+- **Glyph:** a small symbol for what the widget shows. On a Mac with a battery, Power's glyph is a battery filled to the nearest quarter, or a full one with a bolt while it charges.
+- **Graph:** the last 24 updates as bars, newest on the right. With the default update interval of 1 s, that's 24 seconds.
+- **Value:** the current reading, as a percentage where there is one.
+
+For example, the settings in this picture give the menu bar at the top of it:
+
+<img src="docs/menu-bar-settings.png" width="600" alt="Settings → Menu Bar with four widgets on: CPU with glyph, graph and value, Memory with glyph and value, Network with its value only, and Temperature with graph and value">
+
+Click a widget to see its details. Buttons below them open Boxtop's window or the widget settings, or quit Boxtop.
+
+![The details of the CPU, Memory, Network and GPU widgets](docs/menu-bar-panels.png)
+
+The values in these pictures are made up. This is what each widget shows:
+
+| Widget | Value | Graph | Details |
+| --- | --- | --- | --- |
+| **CPU** | Load | Load | User and system load, load average, top processes by CPU |
+| **GPU** | Load | Load | Clock, power and temperature, where the Mac reports them |
+| **Memory** | Share in use | Share in use | App, wired and compressed memory, pressure, swap, top processes by memory |
+| **Disk** | Share of the startup disk in use | Reading plus writing on the startup disk | Its free space, read and write speed |
+| **Network** | Download and upload speed | Download upward, upload downward | Interface, speeds, IP address |
+| **Power** | Battery charge, or watts on a Mac without a battery | Power the Mac draws, or the battery charge if the Mac doesn't report it | Battery state, time left or until full, watts, top processes by CPU |
+| **Temperature** | CPU temperature | CPU temperature, from 30 to 100 °C | Hottest core, GPU temperature and fan speeds, where the Mac reports them, and top processes by CPU |
+
+The GPU and Network widgets show the GPU and the network interface picked in those panes of Boxtop's window.
+
+With any widget on, Boxtop keeps running when you close its window. To have the widgets after a restart too, add Boxtop to Open at Login in System Settings → General → Login Items & Extensions.
+
+### Where the widgets go
+
+- **Order:** new widgets go left of the icons that are already there. Until you rearrange the icons, CPU is rightmost, and the others follow to its left in the order of the table. To rearrange them, hold ⌘ and drag one. Dragging a widget out of the menu bar that way turns it off.
+- **Room:** macOS leaves out icons that don't fit, for example beside a MacBook's notch. To make room, turn off some widgets, or the glyph, graph or value of some.
+- **Menu bar managers:** an app such as Ice puts new icons in its hidden section. Open that section, hold ⌘, and drag one widget to the icons that are always in view. Once the section is closed again, Boxtop puts the others beside that widget within a few seconds, in the order of the table, while there's room. If other icons need the room later, Boxtop hides as many of these widgets as needed, starting at the end of the table. It tries again after 10 minutes, or when you change a widget. Widgets you moved yourself stay where they are.
+
+So far, the placement has only been tested on macOS 26, with Ice and on one display.
 
 ## Requirements
 
@@ -109,7 +154,11 @@ Boxtop doesn't ask for any privacy permissions (no Accessibility, Full Disk Acce
 
 ## Build
 
+With Xcode 16 or later installed, get the source and build the app:
+
 ```bash
+git clone https://github.com/gargamel778/Boxtop.git
+cd Boxtop
 scripts/build-app.sh
 ```
 
