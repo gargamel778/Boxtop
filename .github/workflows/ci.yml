@@ -10,6 +10,8 @@ jobs:
   build:
     # Intel runner: the arm64 pool is often out of capacity, and this runs the tests on x86_64.
     runs-on: macos-26-intel
+    # A run takes 4 to 9 minutes. Without a limit, one that hangs goes on for up to 6 hours.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:

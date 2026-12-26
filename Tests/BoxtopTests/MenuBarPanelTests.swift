@@ -39,6 +39,10 @@ import Testing
     @Test(arguments: MenuBarWidget.allCases) func nothingReachesTheMargins(widget: MenuBarWidget) throws {
         _ = NSApplication.shared
         let app = AppState()
+        // Nothing from macOS's icon service: on GitHub's Intel runners it crashes in a loop, and the first
+        // request for an icon once blocked the tests for 94 minutes (actions/runner-images#14751).
+        RunningApps.shared.restrictToApplications = true
+        IconCache.shared.executable = NSImage(size: NSSize(width: 16, height: 16))
         for _ in 0..<30 { app.monitor.apply(Self.extremeSample()) }
         let host = NSHostingView(rootView: MenuBarPanel(widget: widget) {}.environment(app))
         host.appearance = NSAppearance(named: .darkAqua)

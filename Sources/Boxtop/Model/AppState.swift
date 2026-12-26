@@ -95,7 +95,8 @@ final class RunningApps {
 final class IconCache {
     static let shared = IconCache()
     private var cache: [String: NSImage] = [:]
-    private lazy var executable = NSWorkspace.shared.icon(for: .unixExecutable)
+    /// Internal so that tests can draw without macOS's icon service.
+    lazy var executable = NSWorkspace.shared.icon(for: .unixExecutable)
     /// Row-sized bitmap copies, keyed by the source icon (kept alive so its identifier stays unique).
     private var thumbnails: [ObjectIdentifier: (source: NSImage, thumbnail: NSImage)] = [:]
 
