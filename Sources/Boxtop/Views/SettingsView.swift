@@ -62,6 +62,12 @@ private struct MenuBarSettings: View {
     @Environment(AppState.self) private var app
 
     private static let parts: [(title: String, part: MenuBarParts)] = [("Glyph", .glyph), ("Graph", .graph), ("Value", .value)]
+    /// macOS 26 can keep an app's icons out of the menu bar itself.
+    private static let systemHint = if #available(macOS 26, *) {
+        " Also check that Boxtop is allowed in System Settings → Menu Bar."
+    } else {
+        ""
+    }
 
     var body: some View {
         let prefs = app.preferences
@@ -82,10 +88,12 @@ private struct MenuBarSettings: View {
                                 Label {
                                     HStack(spacing: 5) {
                                         Text(widget.title)
-                                        if shown, app.hiddenMenuBarWidgets.contains(widget) {
+                                        if shown, let absence = app.missingMenuBarWidgets[widget] {
                                             Image(systemName: "eye.slash")
                                                 .foregroundStyle(.secondary)
-                                                .help("On, but not shown in the menu bar.")
+                                                .help(absence == .putAway
+                                                    ? "You moved it to a hidden section of the menu bar. To bring it back, show that section, then hold ⌘ and drag the widget into view."
+                                                    : "On, but not shown in the menu bar.")
                                         }
                                     }
                                 } icon: {
@@ -107,28 +115,37 @@ private struct MenuBarSettings: View {
                 }
                 .toggleStyle(.checkbox)
             }
-            let hidden = MenuBarWidget.allCases.filter { prefs.menuBarWidgets.contains($0) && app.hiddenMenuBarWidgets.contains($0) }
+            let crowded = missing(.noRoom), hidden = missing(.hidden)
+            if !crowded.isEmpty {
+                // Also true while Boxtop waits before it tries again.
+                note("\(ListFormatter.localizedString(byJoining: crowded.map(\.title))) didn’t fit beside your other menu bar icons. When there’s room again, Boxtop uses it within 10 minutes. To fit more, turn off the glyph, graph or value of some widgets.")
+            }
             if !hidden.isEmpty {
                 let one = hidden.count == 1
-                Section {
-                    Label {
-                        Text("\(ListFormatter.localizedString(byJoining: hidden.map(\.title))) \(one ? "is" : "are") on but not shown in the menu bar. A menu bar manager such as Ice or Bartender may be hiding \(one ? "it" : "them"): move \(one ? "it" : "them") to its visible section.")
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                    }
-                }
+                note("\(ListFormatter.localizedString(byJoining: hidden.map(\.title))) \(one ? "is" : "are") on but not shown in the menu bar. A menu bar manager such as Ice or Bartender may be hiding \(one ? "it" : "them"). Show what it hides, then hold ⌘ and drag \(one ? "the widget" : "one of the widgets") into view.\(one ? "" : " Boxtop puts the others beside it.")\(Self.systemHint)")
             }
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Values are percentages: CPU and GPU load, memory used, startup disk used and battery charge. Network shows download and upload speeds, Temperature the CPU temperature, and Power shows watts on a Mac without a battery.")
                     Text("Graphs show the last 24 updates. Disk graphs read and write activity, Power the power the Mac draws, and Temperature 30–100 °C.")
-                    Text("Widgets go in right to left in list order, CPU rightmost. Hold ⌘ and drag a widget to move it. Click one for details. While any widget is in the menu bar, closing the window keeps Boxtop running.")
+                    Text("Widgets go in right to left in list order, CPU rightmost. When a menu bar manager would hide a new one, it goes beside a widget that’s in view, while there’s room. Hold ⌘ and drag a widget to move it. Click one for details. While any widget is in the menu bar, closing the window keeps Boxtop running.")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// The widgets that are on and aren't drawn for this reason.
+    private func missing(_ reason: MenuBarAbsence) -> [MenuBarWidget] {
+        MenuBarWidget.allCases.filter { app.preferences.menuBarWidgets.contains($0) && app.missingMenuBarWidgets[$0] == reason }
+    }
+
+    private func note(_ text: String) -> some View {
+        Section {
+            Label { Text(text) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow) }
+        }
     }
 
     /// Why `widget` can't show anything on this Mac, if it can't.

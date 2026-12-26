@@ -4,6 +4,8 @@ import Foundation
 enum MenuBarWidget: String, CaseIterable, Identifiable, Sendable {
     case cpu, gpu, memory, disk, network, power, temperature
     var id: String { rawValue }
+    /// Its place in the list, from 0.
+    var order: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 
     var title: String {
         switch self {
@@ -35,20 +37,11 @@ enum MenuBarWidget: String, CaseIterable, Identifiable, Sendable {
 extension MenuBarWidget {
     /// The widgets to take out of the menu bar and add back, in this order, so that Boxtop's
     /// widgets read in list order from the right, CPU rightmost: macOS adds each new status item
-    /// left of all the others. Widgets in the menu bar with a saved position (`positioned`) stay
-    /// where the user, or a menu bar manager, put them.
+    /// left of all the others. Those in `staying` have a place of their own (`MenuBarPlaces.stays`).
     static func placement(shown: Set<MenuBarWidget>, inMenuBar: Set<MenuBarWidget>,
-                          positioned: Set<MenuBarWidget>) -> [MenuBarWidget] {
+                          staying: Set<MenuBarWidget>) -> [MenuBarWidget] {
         guard let first = allCases.firstIndex(where: { shown.contains($0) && !inMenuBar.contains($0) }) else { return [] }
-        return allCases[first...].filter { shown.contains($0) && !(inMenuBar.contains($0) && positioned.contains($0)) }
-    }
-
-    /// Whether the window server draws the status item whose window is at `frame`: one of the
-    /// status bar windows on screen (`drawn`) has its x and width. On macOS 26 those windows belong
-    /// to Control Center, not to the app, so they're matched by place. With Ice running, hidden
-    /// items sat off screen, left of a 5016 pt-wide item, and had no match.
-    static func isDrawn(_ frame: CGRect, among drawn: [CGRect]) -> Bool {
-        drawn.contains { abs($0.minX - frame.minX) <= 1 && abs($0.width - frame.width) <= 1 }
+        return allCases[first...].filter { shown.contains($0) && !(inMenuBar.contains($0) && staying.contains($0)) }
     }
 }
 

@@ -169,8 +169,8 @@ final class AppState {
     var focusSearch = false
     /// The Settings tab on show; a menu bar widget's Settings… button picks Menu Bar.
     var settingsTab = SettingsTab.general
-    /// Menu bar widgets that are on but not drawn, for example hidden by a menu bar manager.
-    var hiddenMenuBarWidgets: Set<MenuBarWidget> = []
+    /// Menu bar widgets that are on but not drawn, and why.
+    var missingMenuBarWidgets: [MenuBarWidget: MenuBarAbsence] = [:]
     var isPaused = false {
         didSet {
             let paused = isPaused

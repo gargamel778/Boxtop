@@ -55,87 +55,58 @@ import Testing
 @Suite struct MenuBarPlacementTests {
     @Test func widgetsGoInFromTheRightInListOrder() {
         // Nothing there yet: all of them, in list order (each lands left of the one before).
-        #expect(MenuBarWidget.placement(shown: [.cpu, .disk, .temperature], inMenuBar: [], positioned: [])
+        #expect(MenuBarWidget.placement(shown: [.cpu, .disk, .temperature], inMenuBar: [], staying: [])
                 == [.cpu, .disk, .temperature])
         // GPU joins CPU and Memory: Memory comes out and goes back in after it, staying left of it.
-        #expect(MenuBarWidget.placement(shown: [.cpu, .gpu, .memory], inMenuBar: [.cpu, .memory], positioned: []) == [.gpu, .memory])
-        #expect(MenuBarWidget.placement(shown: [.cpu, .gpu], inMenuBar: [.cpu, .gpu], positioned: []).isEmpty)
+        #expect(MenuBarWidget.placement(shown: [.cpu, .gpu, .memory], inMenuBar: [.cpu, .memory], staying: []) == [.gpu, .memory])
+        #expect(MenuBarWidget.placement(shown: [.cpu, .gpu], inMenuBar: [.cpu, .gpu], staying: []).isEmpty)
     }
 
-    @Test func widgetsWithASavedPositionAreLeftAlone() {
+    @Test func widgetsWithAPlaceOfTheirOwnAreLeftAlone() {
         let shown: Set<MenuBarWidget> = [.cpu, .gpu, .memory, .disk]
-        #expect(MenuBarWidget.placement(shown: shown, inMenuBar: [.cpu, .memory, .disk], positioned: [.cpu, .memory]) == [.gpu, .disk])
-    }
-
-    /// Status bar windows on screen in a measured menu bar where six of seven widgets were hidden
-    /// (Ice running). The hidden widgets sat off screen, left of a 5016 pt-wide item.
-    @Test func onlyWidgetsWithAWindowOnScreenCountAsDrawn() {
-        let places: [(CGFloat, CGFloat)] = [(1329, 33), (1362, 98), (1460, 37), (1497, 32), (1529, 36), (1934, 124)]
-        let drawn = places.map { CGRect(x: $0.0, y: 0, width: $0.1, height: 39) }
-        func widget(_ x: CGFloat, _ width: CGFloat) -> CGRect { CGRect(x: x, y: 1290, width: width, height: 39) }
-
-        #expect(MenuBarWidget.isDrawn(widget(1362, 98), among: drawn))        // CPU, shown
-        #expect(MenuBarWidget.isDrawn(widget(1362.4, 98.6), among: drawn))    // fractional frame
-        #expect(!MenuBarWidget.isDrawn(widget(-4057, 98), among: drawn))      // GPU, off screen
-        #expect(!MenuBarWidget.isDrawn(widget(1362, 121), among: drawn))      // same place, other width
-        #expect(!MenuBarWidget.isDrawn(widget(1362, 98), among: []))
+        #expect(MenuBarWidget.placement(shown: shown, inMenuBar: [.cpu, .memory, .disk], staying: [.cpu, .memory]) == [.gpu, .disk])
     }
 }
 
 @MainActor
 @Suite struct MenuBarPreferencesTests {
-    /// Runs `body` against a throwaway defaults domain.
-    private func withDefaults(_ body: (UserDefaults) -> Void) {
-        let name = "BoxtopTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
-        body(defaults)
-    }
+    private let defaults = MemoryDefaults()
 
     @Test func theOldCPUGraphBecomesTheCPUWidget() {
-        withDefaults { defaults in
-            defaults.set(true, forKey: "showMenuBarExtra")
-            #expect(Preferences(defaults: defaults).menuBarWidgets == [.cpu])
-        }
-        withDefaults { defaults in
-            #expect(Preferences(defaults: defaults).menuBarWidgets.isEmpty)
-        }
+        #expect(Preferences(defaults: defaults).menuBarWidgets.isEmpty)
+        let old = MemoryDefaults()
+        old.set(true, forKey: "showMenuBarExtra")
+        #expect(Preferences(defaults: old).menuBarWidgets == [.cpu])
     }
 
     @Test func widgetsAndTheirPartsAreKept() {
-        withDefaults { defaults in
-            defaults.set(true, forKey: "showMenuBarExtra")
-            let prefs = Preferences(defaults: defaults)
-            prefs.setMenuBar(.cpu, shown: false)
-            prefs.setMenuBar(.network, shown: true)
-            prefs.setMenuBar(.power, shown: true)
-            prefs.setMenuBar(.network, part: .glyph, on: false)
+        defaults.set(true, forKey: "showMenuBarExtra")
+        let prefs = Preferences(defaults: defaults)
+        prefs.setMenuBar(.cpu, shown: false)
+        prefs.setMenuBar(.network, shown: true)
+        prefs.setMenuBar(.power, shown: true)
+        prefs.setMenuBar(.network, part: .glyph, on: false)
 
-            let reopened = Preferences(defaults: defaults)
-            #expect(reopened.menuBarWidgets == [.network, .power])
-            #expect(reopened.parts(for: .network) == [.graph, .value])
-            #expect(reopened.parts(for: .power) == .all)
-        }
+        let reopened = Preferences(defaults: defaults)
+        #expect(reopened.menuBarWidgets == [.network, .power])
+        #expect(reopened.parts(for: .network) == [.graph, .value])
+        #expect(reopened.parts(for: .power) == .all)
     }
 
     @Test func aWidgetKeepsItsLastPart() {
-        withDefaults { defaults in
-            let prefs = Preferences(defaults: defaults)
-            prefs.setMenuBar(.memory, part: .glyph, on: false)
-            prefs.setMenuBar(.memory, part: .graph, on: false)
-            prefs.setMenuBar(.memory, part: .value, on: false)
-            #expect(prefs.parts(for: .memory) == .value)
-        }
+        let prefs = Preferences(defaults: defaults)
+        prefs.setMenuBar(.memory, part: .glyph, on: false)
+        prefs.setMenuBar(.memory, part: .graph, on: false)
+        prefs.setMenuBar(.memory, part: .value, on: false)
+        #expect(prefs.parts(for: .memory) == .value)
     }
 
     @Test func unknownAndEmptyStoredValuesAreIgnored() {
-        withDefaults { defaults in
-            defaults.set(["cpu", "toaster"], forKey: "menuBarWidgets")
-            defaults.set(["cpu": 0, "disk": 2, "toaster": 7], forKey: "menuBarParts")
-            let prefs = Preferences(defaults: defaults)
-            #expect(prefs.menuBarWidgets == [.cpu])
-            #expect(prefs.parts(for: .cpu) == .all)
-            #expect(prefs.parts(for: .disk) == .graph)
-        }
+        defaults.set(["cpu", "toaster"], forKey: "menuBarWidgets")
+        defaults.set(["cpu": 0, "disk": 2, "toaster": 7], forKey: "menuBarParts")
+        let prefs = Preferences(defaults: defaults)
+        #expect(prefs.menuBarWidgets == [.cpu])
+        #expect(prefs.parts(for: .cpu) == .all)
+        #expect(prefs.parts(for: .disk) == .graph)
     }
 }

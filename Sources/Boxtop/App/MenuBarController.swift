@@ -8,9 +8,19 @@ import SwiftUI
 @MainActor
 final class MenuBarController: NSObject, NSPopoverDelegate {
     private unowned let state: AppState
+    private let places = MenuBarPlaces()
     private var items: [MenuBarWidget: NSStatusItem] = [:]
     private var removals: [MenuBarWidget: NSKeyValueObservation] = [:]
-    private var hidden: Set<MenuBarWidget> = []
+    /// The settings at the last update.
+    private var widgets: Set<MenuBarWidget> = []
+    private var parts: [MenuBarWidget: MenuBarParts] = [:]
+    /// Looks at the menu bar every few seconds while there are widgets in it.
+    private var watch: Task<Void, Never>?
+    private var lastPlan: MenuBarPlan?
+    /// What the last plan that was carried out left for the next one.
+    private var seen = MenuBarView()
+    /// No widgets are put in view before this: some were just taken back for lack of room.
+    private var pausedUntil = Date.distantPast
     private var popover: NSPopover?
     private var popoverWidget: MenuBarWidget?
     /// The widget whose panel closed last, and when. A transient popover closes on mouse-down, so
@@ -34,52 +44,25 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func update() {
         let shown = state.preferences.menuBarWidgets
         for widget in Array(items.keys) where !shown.contains(widget) { remove(widget) }
-        let positioned = Set(items.keys.filter { Self.savedPosition(of: $0) != nil })
-        let placed = MenuBarWidget.placement(shown: shown, inMenuBar: Set(items.keys), positioned: positioned)
+        let staying = Set(items.keys.filter { places.stays($0, last: seen) })
+        let placed = MenuBarWidget.placement(shown: shown, inMenuBar: Set(items.keys), staying: staying)
         placed.forEach(remove)
         placed.forEach(add)
         for (widget, item) in items {
             item.button?.image = MenuBarImage.render(state.menuBarReading(widget))
         }
-        noteHiddenWidgets()
-    }
-
-    /// Tells Settings which widgets are on but not drawn in the menu bar, for example because a
-    /// menu bar manager such as Ice hides them. Checked after every sample, since other apps' icons
-    /// come and go; the window list takes under 1 ms.
-    private func noteHiddenWidgets() {
-        var now = Set<MenuBarWidget>()
-        if !items.isEmpty {
-            let drawn = Self.drawnStatusBarWindows()
-            for (widget, item) in items {
-                guard let window = item.button?.window, window.frame.width > 0 else { continue }
-                if !MenuBarWidget.isDrawn(window.frame, among: drawn) { now.insert(widget) }
-            }
-        }
-        guard now != hidden else { return }
-        hidden = now
-        state.hiddenMenuBarWidgets = now
-    }
-
-    /// Frames of the status bar windows the window server has on screen, in global coordinates,
-    /// whose x and widths match AppKit's.
-    private static func drawnStatusBarWindows() -> [CGRect] {
-        let level = Int(CGWindowLevelForKey(.statusWindow))
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        return windows.compactMap { info in
-            guard (info[kCGWindowLayer as String] as? Int) == level,
-                  let bounds = info[kCGWindowBounds as String] as? NSDictionary else { return nil }
-            return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+        if widgets != shown || parts != state.preferences.menuBarParts {
+            widgets = shown
+            parts = state.preferences.menuBarParts
+            pausedUntil = .distantPast
+            watchMenuBar()
         }
     }
 
     private func add(_ widget: MenuBarWidget) {
-        // Back where it was, if it was moved and then turned off. macOS reads this for new items.
-        if let position = keptPositions.removeValue(forKey: widget.rawValue), Self.savedPosition(of: widget) == nil {
-            UserDefaults.standard.set(position, forKey: Self.positionKey(widget))
-        }
+        places.willAdd(widget)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.autosaveName = Self.autosaveName(widget)
+        item.autosaveName = MenuBarPlaces.autosaveName(widget)
         item.behavior = .removalAllowed
         // AppKit restores the visibility saved under the autosave name; the widget is on now.
         item.isVisible = true
@@ -98,33 +81,105 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
     }
 
-    /// Takes a widget out but keeps the position macOS saved for it, so that it goes back there
-    /// when it's turned on again. Removing (or hiding) a status item erases the saved position, and
-    /// not right away: writing it back here didn't last.
     private func remove(_ widget: MenuBarWidget) {
         guard let item = items.removeValue(forKey: widget) else { return }
         removals[widget] = nil
         if popoverWidget == widget { closePanel() }
-        if let position = Self.savedPosition(of: widget) { keptPositions[widget.rawValue] = position }
+        places.willRemove(widget, last: seen)
         NSStatusBar.system.removeStatusItem(item)
+        // macOS erases the position saved under the item's name when it's removed, and again when
+        // it's released. Without the name, that can't hit the widget's next status item.
+        item.autosaveName = nil
     }
 
-    /// Positions of the widgets that are off, by widget.
-    private var keptPositions: [String: Any] {
-        get { UserDefaults.standard.dictionary(forKey: "menuBarPositions") ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: "menuBarPositions") }
+    // MARK: Place
+
+    /// Looks at the menu bar in a second, when new icons have their place, and then every few
+    /// seconds, since other apps' icons come and go.
+    private func watchMenuBar() {
+        watch?.cancel()
+        watch = Task { [weak self] in
+            var wait = 1.0
+            while true {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let next = self?.checkMenuBar() else { return }
+                wait = next
+            }
+        }
     }
 
-    private static func autosaveName(_ widget: MenuBarWidget) -> String { "Boxtop.\(widget.rawValue)" }
-
-    /// Where AppKit saves an item's position once it has been moved. Not documented: if a future
-    /// macOS renames it, widgets only lose their place when they're turned off.
-    private static func positionKey(_ widget: MenuBarWidget) -> String {
-        "NSStatusItem Preferred Position " + autosaveName(widget)
+    /// Carries out the plan for the widgets, and tells Settings which ones aren't drawn.
+    /// - Returns: seconds until the next look, or nil when there's nothing to look at.
+    private func checkMenuBar() -> Double? {
+        guard !items.isEmpty else {
+            report([:])
+            return nil
+        }
+        // With a mouse button down, an icon may be on its way to another place.
+        guard NSEvent.pressedMouseButtons == 0, let plan = plan() else { return 3 }
+        // One look can catch icons while they move, so a second one has to agree.
+        guard plan == lastPlan else {
+            lastPlan = plan
+            return 0.5
+        }
+        report(plan.missing)
+        seen = plan.seen
+        if places.current != plan.places { places.current = plan.places }
+        guard !plan.moves.isEmpty else { return 3 }
+        // Not back in view a few seconds later, only to be taken back once more.
+        if plan.makesRoom { pausedUntil = Date().addingTimeInterval(600) }
+        for (widget, position) in plan.moves.sorted(by: { $0.value > $1.value }) { move(widget, to: position) }
+        // Soon, to have seen the widgets in their new places before the user moves one.
+        return 0.5
     }
 
-    private static func savedPosition(of widget: MenuBarWidget) -> Any? {
-        UserDefaults.standard.object(forKey: positionKey(widget))
+    /// AppKit reads the saved position again when the autosave name is set, and moves the item.
+    private func move(_ widget: MenuBarWidget, to position: Double) {
+        if popoverWidget == widget { closePanel() }
+        places.setPosition(position, of: widget)
+        items[widget]?.autosaveName = MenuBarPlaces.autosaveName(widget)
+    }
+
+    private func report(_ missing: [MenuBarWidget: MenuBarAbsence]) {
+        if state.missingMenuBarWidgets != missing { state.missingMenuBarWidgets = missing }
+    }
+
+    /// What to do about the widgets now, or nil while the menu bar is out of sight.
+    private func plan() -> MenuBarPlan? {
+        let displays = NSScreen.screens.map { MenuBarDisplay(frame: $0.frame, notch: Self.notch(of: $0)) }
+        let windows = Self.statusBarWindows(on: displays)
+        let bar = MenuBarIcon.bar(with: items.compactMapValues { $0.button?.window?.frame }, among: windows, displays: displays.map(\.frame))
+        // Some icons are always drawn, unless the whole menu bar isn't. macOS 27 is said to have no
+        // window per icon; then there's nothing to go by either.
+        let drawn = bar.first(where: \.isDrawn)
+        guard windows.contains(where: { $0.isDrawn && $0.width < 500 }), bar.isEmpty || drawn != nil,
+              let display = displays.first(where: { drawn.map($0.shows) ?? true }) else { return nil }
+        let sharing = NSScreen.screensHaveSeparateSpaces ? displays : [display]
+        return MenuBarPlan(for: Set(items.keys), in: bar, on: display, room: sharing.map(\.room).min() ?? display.room,
+                           places: places.current, saved: items.keys.reduce(into: [:]) { $0[$1] = places.position(of: $1) },
+                           kept: places.kept, last: seen, mayPlace: Date() >= pausedUntil)
+    }
+
+    private static func notch(of screen: NSScreen) -> CGFloat? {
+        screen.auxiliaryTopRightArea.map { screen.frame.contains($0.origin) ? $0.minX : screen.frame.minX + $0.minX }
+    }
+
+    /// The windows at status bar level at the top of a display, whether they're drawn or not. The
+    /// list takes about 2.5 ms.
+    private static func statusBarWindows(on displays: [MenuBarDisplay]) -> [MenuBarIcon] {
+        let level = Int(CGWindowLevelForKey(.statusWindow))
+        let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.compactMap { info in
+            guard (info[kCGWindowLayer as String] as? Int) == level, let id = info[kCGWindowNumber as String] as? Int,
+                  let owner = info[kCGWindowOwnerPID as String] as? Int,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.height > 10 else { return nil }
+            // The list counts y down from the top of the first display. AppKit counts it up.
+            let top = (displays.first?.frame.maxY ?? 0) - frame.minY
+            guard displays.contains(where: { abs($0.frame.maxY - top) <= 2 }) else { return nil }
+            return MenuBarIcon(id: id, owner: owner, x: frame.minX, width: frame.width, top: top,
+                               isDrawn: info[kCGWindowIsOnscreen as String] as? Bool ?? false)
+        }
     }
 
     // MARK: Panel
