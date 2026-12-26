@@ -59,7 +59,7 @@ Boxtop can put live widgets in the Mac's menu bar, each with a glyph, a small gr
 
 ![The seven menu bar widgets, in a dark and a light menu bar](docs/menu-bar-widgets.png)
 
-The widgets are newer than release 1.0.2, which only has a CPU graph in the menu bar. If the [Releases page](https://github.com/gargamel778/Boxtop/releases) has nothing newer yet, [build Boxtop from source](#build) to get them.
+The widgets need Boxtop 1.2.3 or later; older releases only have a CPU graph in the menu bar.
 
 At first all widgets are off, except CPU if you had that graph on. Turn on the ones you want in Boxtop's Settings (⌘,) → Menu Bar. If one doesn't appear in the menu bar, the same page usually says why. See also [Where the widgets go](#where-the-widgets-go).
 
